@@ -1005,12 +1005,28 @@ function Orders({
           </Button>
         </div>
       ) : null}
-      <div className="max-h-[640px] overflow-auto">
-        <table className="w-full min-w-[1180px] text-left text-sm">
+      <div className="max-h-[640px] overflow-y-auto overflow-x-auto lg:overflow-x-hidden">
+        <table className="w-full min-w-[920px] text-left text-xs lg:min-w-0 lg:table-fixed">
+          <colgroup>
+            <col className="w-[4%]" />
+            <col className="w-[7%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[5%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[10%]" />
+            <col className="w-[7%]" />
+            <col className="w-[5%]" />
+            <col className="w-[6%]" />
+          </colgroup>
           <thead className="sticky top-0 bg-primary text-primary-fg">
             <tr>
-              {["WO", "Status", "Area", "Item", "Repeat", "Notes", "Created", "Actioned", "Completed", "Response", "To complete", "Completed by", "Period", "SLA"].map((h) => (
-                <th key={h} className="whitespace-nowrap px-3 py-2 text-xs font-medium uppercase tracking-wider">
+              {["WO", "Status", "Area", "Item", "Repeat", "Created", "Actioned", "Completed", "Response", "To complete", "Completed by", "Period", "Notes", "SLA"].map((h) => (
+                <th key={h} className="px-1.5 py-2 text-[10px] font-medium uppercase leading-tight tracking-wide">
                   {h}
                 </th>
               ))}
@@ -1027,16 +1043,18 @@ function Orders({
             {rows.map((w) => {
               const repeat = repeatRowFromWorkOrder(w);
               const flag = repeat ? flags.get(repeat.key) : undefined;
+              const note = noteText(w);
               return (
               <tr key={w.woNumber} className={cn("border-t border-border", flag ? "bg-watch-bg/50" : "even:bg-bg")}>
-                <td className="px-3 py-2 font-mono tabular-nums">{w.woNumber}</td>
-                <td className="px-3 py-2">{w.status}</td>
-                <td className="px-3 py-2">{w.area}</td>
-                <td className="px-3 py-2">{w.itemType}</td>
-                <td className="px-3 py-2">
+                <td className="px-1.5 py-2 font-mono tabular-nums">{w.woNumber}</td>
+                <td className="truncate px-1.5 py-2" title={w.status}>{w.status}</td>
+                <td className="truncate px-1.5 py-2" title={w.area}>{w.area}</td>
+                <td className="truncate px-1.5 py-2" title={w.itemType}>{w.itemType}</td>
+                <td className="px-1.5 py-2">
                   {flag ? (
                     <Badge
                       tone="watch"
+                      className="px-1.5 py-0 text-[10px] tracking-normal"
                       title={`${flag.room} ${flag.item}${flag.issue ? ` · ${flag.issue}` : ""} was completed ${formatMdY(flag.priorDay)}${flag.priorBy ? ` by ${flag.priorBy}` : ""}, ${flag.days} day${flag.days === 1 ? "" : "s"} before this request.`}
                     >
                       {flag.days}d
@@ -1045,11 +1063,16 @@ function Orders({
                     "—"
                   )}
                 </td>
-                <td className="px-3 py-2">
-                  {noteText(w) ? (
+                <ClockCells wo={w} compact />
+                <td className="truncate px-1.5 py-2 font-mono tabular-nums" title={w.responseTime || undefined}>{w.responseTime || "—"}</td>
+                <td className="truncate px-1.5 py-2 font-mono tabular-nums" title={completionLabel(w)}>{completionLabel(w)}</td>
+                <td className="truncate px-1.5 py-2" title={w.completedBy || undefined}>{w.completedBy || "—"}</td>
+                <td className="truncate px-1.5 py-2 text-muted" title={w.periodTag}>{periodShort(w.periodTag)}</td>
+                <td className="px-1.5 py-2">
+                  {note ? (
                     <span
-                      className="inline-flex rounded-full bg-info-bg px-2.5 py-0.5 text-xs font-medium text-info"
-                      title={noteText(w)}
+                      className="inline-flex rounded-full bg-info-bg px-1.5 py-0.5 text-[10px] font-medium text-info"
+                      title={note}
                     >
                       Yes
                     </span>
@@ -1057,13 +1080,8 @@ function Orders({
                     <span className="text-muted">No</span>
                   )}
                 </td>
-                <ClockCells wo={w} />
-                <td className="px-3 py-2 font-mono tabular-nums">{w.responseTime || "—"}</td>
-                <td className="px-3 py-2 font-mono tabular-nums">{completionLabel(w)}</td>
-                <td className="px-3 py-2">{w.completedBy || "—"}</td>
-                <td className="px-3 py-2 text-xs text-muted">{w.periodTag}</td>
-                <td className="px-3 py-2">
-                  <SlaPill wo={w} />
+                <td className="px-1.5 py-2">
+                  <SlaPill wo={w} compact />
                 </td>
               </tr>
               );
@@ -1085,19 +1103,27 @@ function completionLabel(wo: WorkOrder): string {
   return formatDuration(secondsBetween(wo.actionedAt, wo.completedAt));
 }
 
-function ClockCells({ wo }: { wo: WorkOrder }) {
+function periodShort(tag: string): string {
+  if (tag === "Backlog close") return "Backlog";
+  if (tag === "After window") return "After";
+  if (tag === "In-week") return "In week";
+  return tag;
+}
+
+function ClockCells({ wo, compact = false }: { wo: WorkOrder; compact?: boolean }) {
   const late = /overnight|next day|days later/.test(wo.timingNote);
+  const completedTitle = [wo.completedAt, wo.timingNote].filter(Boolean).join(" · ");
   return (
     <>
-      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums" title={wo.reportedAt ?? undefined}>
+      <td className="truncate px-1.5 py-2 font-mono tabular-nums" title={wo.reportedAt ?? undefined}>
         {formatShiftStamp(wo.reportedAt)}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums" title={wo.actionedAt ?? "No response time on this row"}>
+      <td className="truncate px-1.5 py-2 font-mono tabular-nums" title={wo.actionedAt ?? "No response time on this row"}>
         {formatShiftStamp(wo.actionedAt)}
       </td>
-      <td className="px-3 py-2" title={wo.completedAt ?? undefined}>
-        <p className="whitespace-nowrap font-mono text-xs tabular-nums">{formatShiftStamp(wo.completedAt)}</p>
-        {wo.timingNote ? (
+      <td className="px-1.5 py-2" title={compact ? completedTitle || undefined : wo.completedAt ?? undefined}>
+        <p className="truncate font-mono tabular-nums">{formatShiftStamp(wo.completedAt)}</p>
+        {!compact && wo.timingNote ? (
           <p className={cn("mt-0.5 max-w-[14rem] text-[11px] leading-tight", late ? "text-watch" : "text-subtle")}>
             {wo.timingNote}
           </p>
@@ -1107,7 +1133,7 @@ function ClockCells({ wo }: { wo: WorkOrder }) {
   );
 }
 
-function SlaPill({ wo }: { wo: WorkOrder }) {
+function SlaPill({ wo, compact = false }: { wo: WorkOrder; compact?: boolean }) {
   const tone =
     wo.slaStatus === "on_time"
       ? "excellent"
@@ -1116,7 +1142,12 @@ function SlaPill({ wo }: { wo: WorkOrder }) {
         : wo.slaStatus === "outlier"
           ? "critical"
           : "default";
-  return <Badge tone={tone}>{wo.slaLabel.replace(/^[^\w]+/, "")}</Badge>;
+  const label = wo.slaLabel.replace(/^[^\w]+/, "").replace(/^SLA /, "");
+  return (
+    <Badge tone={tone} className={compact ? "px-1.5 py-0 text-[10px] tracking-normal" : undefined}>
+      {label}
+    </Badge>
+  );
 }
 
 function Aging({ report }: { report: ReportModel }) {
