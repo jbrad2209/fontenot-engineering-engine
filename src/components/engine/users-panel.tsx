@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardHint, CardTitle } from "@/components/ui/card";
 import { inviteUser, listInvites, revokeInvite, type InviteRow } from "@/lib/access.functions";
+import { authClient } from "@/lib/auth/client";
 
 export function UsersAdmin() {
   const [rows, setRows] = useState<InviteRow[] | null>(null);
@@ -55,6 +56,7 @@ export function UsersAdmin() {
 
   return (
     <div className="grid gap-4">
+      <ChangePassword />
       <Card>
         <CardHeader>
           <div>
@@ -124,5 +126,100 @@ export function UsersAdmin() {
         )}
       </Card>
     </div>
+  );
+}
+
+function ChangePassword() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaved(false);
+    if (newPassword.length < 8) {
+      setError("Use at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirm) {
+      setError("Those passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+      if (result.error) {
+        setError(result.error.message || "The current password was not accepted.");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirm("");
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change the password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Your password</CardTitle>
+          <CardHint>This changes the admin login you are signed in with.</CardHint>
+        </div>
+      </CardHeader>
+      <form className="grid gap-3 sm:max-w-md" onSubmit={(e) => void onSubmit(e)}>
+        <label className="grid gap-1 text-xs font-medium uppercase tracking-wider text-subtle">
+          Current password
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className="h-11 rounded-md border border-border bg-bg px-3 text-sm font-normal normal-case tracking-normal"
+          />
+        </label>
+        <label className="grid gap-1 text-xs font-medium uppercase tracking-wider text-subtle">
+          New password
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            className="h-11 rounded-md border border-border bg-bg px-3 text-sm font-normal normal-case tracking-normal"
+          />
+        </label>
+        <label className="grid gap-1 text-xs font-medium uppercase tracking-wider text-subtle">
+          Confirm new password
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            className="h-11 rounded-md border border-border bg-bg px-3 text-sm font-normal normal-case tracking-normal"
+          />
+        </label>
+        {error ? <p className="text-sm text-critical">{error}</p> : null}
+        {saved ? <p className="text-sm text-good">Password updated. Use the new one next time you sign in.</p> : null}
+        <Button type="submit" disabled={busy} className="w-fit">
+          {busy ? <Loader2 className="animate-spin" /> : null}
+          Change password
+        </Button>
+      </form>
+    </Card>
   );
 }
