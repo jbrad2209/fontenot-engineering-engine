@@ -989,7 +989,7 @@ function Orders({
           Repeats {flags.size}
         </button>
         <p className="text-xs text-muted">
-          {rows.length} of {report.workOrders.length}. A repeat is the same room and item completed again within 30 days.
+          {rows.length} of {report.workOrders.length}. Repeat is the same room and item within 30 days. Notes is the comment on that work order.
         </p>
       </div>
       {day ? (
@@ -1009,7 +1009,7 @@ function Orders({
         <table className="w-full min-w-[1180px] text-left text-sm">
           <thead className="sticky top-0 bg-primary text-primary-fg">
             <tr>
-              {["WO", "Status", "Area", "Item", "Repeat", "Created", "Actioned", "Completed", "Response", "To complete", "Completed by", "Period", "SLA"].map((h) => (
+              {["WO", "Status", "Area", "Item", "Repeat", "Notes", "Created", "Actioned", "Completed", "Response", "To complete", "Completed by", "Period", "SLA"].map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 text-xs font-medium uppercase tracking-wider">
                   {h}
                 </th>
@@ -1019,7 +1019,7 @@ function Orders({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={13} className="px-3 py-6 text-sm text-muted">
+                <td colSpan={14} className="px-3 py-6 text-sm text-muted">
                   No work orders were logged on this day.
                 </td>
               </tr>
@@ -1045,6 +1045,18 @@ function Orders({
                     "—"
                   )}
                 </td>
+                <td className="px-3 py-2">
+                  {noteText(w) ? (
+                    <span
+                      className="inline-flex rounded-full bg-info-bg px-2.5 py-0.5 text-xs font-medium text-info"
+                      title={noteText(w)}
+                    >
+                      Yes
+                    </span>
+                  ) : (
+                    <span className="text-muted">No</span>
+                  )}
+                </td>
                 <ClockCells wo={w} />
                 <td className="px-3 py-2 font-mono tabular-nums">{w.responseTime || "—"}</td>
                 <td className="px-3 py-2 font-mono tabular-nums">{completionLabel(w)}</td>
@@ -1061,6 +1073,12 @@ function Orders({
       </div>
     </Card>
   );
+}
+
+function noteText(wo: WorkOrder): string {
+  const text = (wo.notes || "").replace(/\s+/g, " ").trim();
+  if (!text || text === "(Not Recorded)" || text === "—" || text === "-") return "";
+  return text;
 }
 
 function completionLabel(wo: WorkOrder): string {
