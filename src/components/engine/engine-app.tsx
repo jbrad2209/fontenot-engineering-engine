@@ -18,11 +18,12 @@ import { PmOverviewCard, PmPasteCard, PmTab, RoomsTab } from "@/components/engin
 import { PmBoard } from "@/components/engine/pm-board";
 import { formatMdY, formatShiftStamp, formatDuration, pctLabel, secondsBetween, toIsoDate, weekdayName } from "@/lib/engine/duration.ts";
 import { workOrdersForIssue } from "@/lib/engine/compute.ts";
+import { repeatFlags, repeatRowFromWorkOrder, type RepeatRow } from "@/lib/engine/repeats.ts";
 import { siteAccess } from "@/lib/access.functions";
 import { SiteSignIn } from "@/components/engine/site-login";
 import { signOut } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { getPublishedReport } from "@/lib/report.functions";
+import { getPublishedReport, getRepeatPriors } from "@/lib/report.functions";
 import { applyPublishedSource, applyStoredEngine, sharePublished, useEngine } from "@/lib/engine/store.ts";
 import type { IssueSlice, ReportModel, SlaStatus, WorkOrder } from "@/lib/engine/types";
 import { cn } from "@/lib/utils";
@@ -917,18 +918,42 @@ function Orders({
   onDay: (day: string | null) => void;
 }) {
   const [q, setQ] = useState("");
+  const [repeatsOnly, setRepeatsOnly] = useState(false);
+  const [priors, setPriors] = useState<RepeatRow[]>([]);
   const dayMeta = day ? report.dashboard.daily.find((item) => item.date === day) : null;
+  const flags = useMemo(() => {
+    const current = report.workOrders.flatMap((row) => {
+      const repeat = repeatRowFromWorkOrder(row);
+      return repeat ? [repeat] : [];
+    });
+    return repeatFlags(current, priors);
+  }, [priors, report.workOrders]);
+  useEffect(() => {
+    let cancelled = false;
+    void getRepeatPriors()
+      .then((rows) => {
+        if (!cancelled) setPriors(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setPriors([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const rows = useMemo(() => {
     return report.workOrders.filter((w) => {
       if (day && toIsoDate(w.reportedAt) !== day) return false;
       if (sla !== "all" && w.slaStatus !== sla) return false;
+      const repeat = repeatRowFromWorkOrder(w);
+      if (repeatsOnly && (!repeat || !flags.has(repeat.key))) return false;
       if (!q.trim()) return true;
-      const hay = [w.area, w.itemType, w.completedBy, w.description, w.status, w.notes, w.periodTag]
+      const hay = [w.area, w.itemType, w.issueType, w.completedBy, w.description, w.status, w.notes, w.periodTag]
         .join(" ")
         .toLowerCase();
       return hay.includes(q.trim().toLowerCase());
     });
-  }, [q, sla, day, report.workOrders]);
+  }, [q, sla, day, repeatsOnly, flags, report.workOrders]);
 
   return (
     <Card id="section-orders" className="scroll-mt-4 overflow-hidden p-0">
@@ -953,8 +978,18 @@ function Orders({
           <option value="outlier">Outlier</option>
           <option value="pending">Pending</option>
         </select>
+        <button
+          type="button"
+          onClick={() => setRepeatsOnly((on) => !on)}
+          className={cn(
+            "h-11 shrink-0 rounded-md border px-3 text-sm",
+            repeatsOnly ? "border-watch bg-watch-bg text-watch" : "border-border bg-bg text-fg",
+          )}
+        >
+          Repeats {flags.size}
+        </button>
         <p className="text-xs text-muted">
-          {rows.length} of {report.workOrders.length}. Response is created to actioned. To complete is actioned to completed.
+          {rows.length} of {report.workOrders.length}. A repeat is the same room and item completed again within 30 days.
         </p>
       </div>
       {day ? (
@@ -974,7 +1009,7 @@ function Orders({
         <table className="w-full min-w-[1180px] text-left text-sm">
           <thead className="sticky top-0 bg-primary text-primary-fg">
             <tr>
-              {["WO", "Status", "Area", "Item", "Created", "Actioned", "Completed", "Response", "To complete", "Completed by", "Period", "SLA"].map((h) => (
+              {["WO", "Status", "Area", "Item", "Repeat", "Created", "Actioned", "Completed", "Response", "To complete", "Completed by", "Period", "SLA"].map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 text-xs font-medium uppercase tracking-wider">
                   {h}
                 </th>
@@ -984,17 +1019,32 @@ function Orders({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={12} className="px-3 py-6 text-sm text-muted">
+                <td colSpan={13} className="px-3 py-6 text-sm text-muted">
                   No work orders were logged on this day.
                 </td>
               </tr>
             ) : null}
-            {rows.map((w) => (
-              <tr key={w.woNumber} className="border-t border-border even:bg-bg">
+            {rows.map((w) => {
+              const repeat = repeatRowFromWorkOrder(w);
+              const flag = repeat ? flags.get(repeat.key) : undefined;
+              return (
+              <tr key={w.woNumber} className={cn("border-t border-border", flag ? "bg-watch-bg/50" : "even:bg-bg")}>
                 <td className="px-3 py-2 font-mono tabular-nums">{w.woNumber}</td>
                 <td className="px-3 py-2">{w.status}</td>
                 <td className="px-3 py-2">{w.area}</td>
                 <td className="px-3 py-2">{w.itemType}</td>
+                <td className="px-3 py-2">
+                  {flag ? (
+                    <Badge
+                      tone="watch"
+                      title={`${flag.room} ${flag.item}${flag.issue ? ` · ${flag.issue}` : ""} was completed ${formatMdY(flag.priorDay)}${flag.priorBy ? ` by ${flag.priorBy}` : ""}, ${flag.days} day${flag.days === 1 ? "" : "s"} before this request.`}
+                    >
+                      {flag.days}d
+                    </Badge>
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 <ClockCells wo={w} />
                 <td className="px-3 py-2 font-mono tabular-nums">{w.responseTime || "—"}</td>
                 <td className="px-3 py-2 font-mono tabular-nums">{completionLabel(w)}</td>
@@ -1004,7 +1054,8 @@ function Orders({
                   <SlaPill wo={w} />
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -19,7 +19,7 @@ import {
   sourceRowsToTickets,
   type WoLedger,
 } from "@/lib/engine/wo-ledger";
-import { buildTransferWorkbook, type TransferWeek } from "@/lib/engine/transfer";
+import { repeatRowFromSource, type RepeatRow } from "@/lib/engine/repeats";
 import type { Sql } from "@/lib/db";
 
 const optionalAuth = createMiddleware({ type: "function" })
@@ -154,6 +154,20 @@ export const getPublishedReport = createServerFn({ method: "GET" })
       return null;
     }
   });
+
+/** Completed jobs from the saved YTD ledger, used to flag a room that comes back within 30 days. */
+export const getRepeatPriors = createServerFn({ method: "GET" }).handler(async (): Promise<RepeatRow[]> => {
+  await ensureBundledWeek();
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  const ledger = await readLedger(sql);
+  const priors: RepeatRow[] = [];
+  for (const row of ledgerRows(ledger)) {
+    const prior = repeatRowFromSource(row);
+    if (prior?.completedDay) priors.push(prior);
+  }
+  return priors;
+});
 
 export const publishReport = createServerFn({ method: "POST" })
   .middleware([optionalAuth])

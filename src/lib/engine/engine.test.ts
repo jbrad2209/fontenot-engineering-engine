@@ -23,7 +23,7 @@ import { runCli } from "./cli.ts";
 import { buildExcelEngine, EXCEL_ENGINE_FILENAME } from "./excel-native.ts";
 import { applyStoredEngine, useEngine } from "./store.ts";
 import { countByEngineerYear, dedupeTickets, filterHistoryTickets, isArchiveId, rankBy, roomLabel, toHistoryTickets } from "./history.ts";
-import { applyWeeklyWorkOrders, applyYtdWorkOrders, ledgerRows, mergeWorkOrderRows } from "./wo-ledger.ts";
+import { repeatFlags } from "./repeats.ts";
 import { keepPmOnNewWeek } from "./incoming-week.ts";
 import { buildPmBoard, pmAgeBand } from "./pm-board.ts";
 import { parsePeriodFromMeta } from "./period.ts";
@@ -944,6 +944,46 @@ test("PM chart colors follow 3, 6, and 12 months and keeps 1844 separate", () =>
   assert.equal(tower[1]?.rooms[0]?.band, "never");
   assert.equal(tower[1]?.rooms[0]?.engineer, "");
   assert.equal(tower[1]?.rooms[0]?.label, "317");
+});
+
+test("same room and item completed again within 30 days is flagged", () => {
+  const first = {
+    key: "nov",
+    room: "515",
+    item: "Shower",
+    issue: "Drywall",
+    reportedDay: "2026-11-20",
+    completedDay: "2026-11-25",
+    completedBy: "Aliya Daliet",
+  };
+  const again = {
+    key: "dec",
+    room: "0515",
+    item: "Shower",
+    issue: "Drywall",
+    reportedDay: "2026-12-10",
+    completedDay: "2026-12-10",
+    completedBy: "Ron Klobas",
+  };
+  const flags = repeatFlags(
+    [again, { ...again, key: "leak", issue: "Leak" }, { ...again, key: "jan", reportedDay: "2027-01-20" }],
+    [first],
+  );
+  assert.equal(flags.get("dec")?.days, 15);
+  assert.equal(flags.get("dec")?.priorDay, "2026-11-25");
+  assert.equal(flags.get("dec")?.priorBy, "Aliya Daliet");
+  assert.equal(flags.get("dec")?.room, "515");
+  assert.equal(flags.has("leak"), false);
+  assert.equal(flags.has("jan"), false);
+  assert.equal(repeatFlags([first, again]).get("dec")?.days, 15);
+  assert.equal(repeatFlags([first, again]).has("nov"), false);
+  assert.equal(
+    repeatFlags(
+      [{ ...again, key: "blank", issue: "" }],
+      [{ ...first, key: "placeholder", issue: "Issue" }],
+    ).get("blank")?.days,
+    15,
+  );
 });
 
 
